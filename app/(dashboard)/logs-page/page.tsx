@@ -6,7 +6,7 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
-  Clock3,
+  // Clock3,
   FileText,
   RefreshCw,
   Search,
@@ -211,57 +211,78 @@ export default function LogsPage() {
     ? "border-slate-700 bg-slate-950 text-slate-100 placeholder:text-slate-500"
     : "border-slate-200 bg-white text-slate-800 placeholder:text-slate-400";
 
-  const loadLogs = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const token = localStorage.getItem("userToken");
-      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(limit),
-      });
-
-      if (filters.level) params.set("level", filters.level);
-      if (filters.requestId) params.set("requestId", filters.requestId);
-      if (filters.search) params.set("search", filters.search);
-      if (filters.from) {
-        params.set("from", new Date(`${filters.from}T00:00:00`).toISOString());
-      }
-      if (filters.to) {
-        params.set("to", new Date(`${filters.to}T23:59:59.999`).toISOString());
-      }
-
-      const response = await fetch(
-        `${API_BASE_URL}/ai-usage/logs?${params.toString()}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          cache: "no-store",
-        },
-      );
-      const result = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          typeof result.message === "string"
-            ? result.message
-            : typeof result.error === "string"
-              ? result.error
-              : t.loadError,
-        );
-      }
-      setData(result as LogsResponse);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t.loadError);
-    } finally {
-      setLoading(false);
-    }
-  }, [filters, page, t.loadError]);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    void loadLogs();
-  }, [loadLogs]);
+    let cancelled = false;
+
+    const fetchLogs = async () => {
+      try {
+        const token = localStorage.getItem("userToken");
+        const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: String(limit),
+        });
+
+        if (filters.level) params.set("level", filters.level);
+        if (filters.requestId) params.set("requestId", filters.requestId);
+        if (filters.search) params.set("search", filters.search);
+        if (filters.from) {
+          params.set("from", new Date(`${filters.from}T00:00:00`).toISOString());
+        }
+        if (filters.to) {
+          params.set("to", new Date(`${filters.to}T23:59:59.999`).toISOString());
+        }
+
+        const response = await fetch(
+          `${API_BASE_URL}/ai-usage/logs?${params.toString()}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "ngrok-skip-browser-warning": "true",
+            },
+            cache: "no-store",
+          },
+        );
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            typeof result.message === "string"
+              ? result.message
+              : typeof result.error === "string"
+                ? result.error
+                : t.loadError,
+          );
+        }
+
+        if (!cancelled) {
+          setError("");
+          setData(result as LogsResponse);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : t.loadError);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void fetchLogs();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filters, page, refreshKey, t.loadError]);
+
+  const refreshLogs = useCallback(() => {
+    setLoading(true);
+    setRefreshKey((current) => current + 1);
+  }, []);
 
   const counts = useMemo(() => {
     const logs = data?.logs ?? [];
@@ -276,6 +297,7 @@ export default function LogsPage() {
 
   function applyFilters(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setLoading(true);
     setPage(1);
     setFilters({
       search: searchInput.trim(),
@@ -287,6 +309,7 @@ export default function LogsPage() {
   }
 
   function clearFilters() {
+    setLoading(true);
     setSearchInput("");
     setRequestIdInput("");
     setLevelInput("");
@@ -350,7 +373,7 @@ export default function LogsPage() {
           <p className={`mt-2 text-sm ${muted}`}>{t.subtitle}</p>
         </div>
         <button
-          onClick={() => void loadLogs()}
+          onClick={refreshLogs}
           disabled={loading}
           className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-xl bg-[#47759c] px-4 text-sm font-semibold text-white transition hover:bg-[#3e688b] disabled:opacity-60 sm:self-auto"
         >
@@ -373,7 +396,7 @@ export default function LogsPage() {
         {cards.map(({ label, value, detail, icon: Icon, tone, iconBg }) => (
           <article
             key={label}
-            className={`rounded-2xl border p-5 shadow-sm shadow-slate-900/[0.02] ${panel}`}
+            className={`rounded-2xl border p-5 shadow-sm shadow-slate-900/2 ${panel}`}
           >
             <div className="flex items-start justify-between gap-3">
               <div
@@ -393,7 +416,7 @@ export default function LogsPage() {
       </section>
 
       <section
-        className={`rounded-2xl border p-5 shadow-sm shadow-slate-900/[0.02] ${panel}`}
+        className={`rounded-2xl border p-5 shadow-sm shadow-slate-900/2 ${panel}`}
       >
         <div className="mb-4">
           <h2 className="font-bold">{t.search}</h2>
@@ -479,7 +502,7 @@ export default function LogsPage() {
             <button
               type="button"
               onClick={clearFilters}
-              className={`h-10 rounded-xl border px-4 text-sm font-semibold transition hover:bg-slate-500/[0.06] ${tableLine} ${muted}`}
+              className={`h-10 rounded-xl border px-4 text-sm font-semibold transition hover:bg-slate-500/4 ${tableLine} ${muted}`}
             >
               {t.clear}
             </button>
@@ -488,7 +511,7 @@ export default function LogsPage() {
       </section>
 
       <section
-        className={`overflow-hidden rounded-2xl border shadow-sm shadow-slate-900/[0.02] ${panel}`}
+        className={`overflow-hidden rounded-2xl border shadow-sm shadow-slate-900/2 ${panel}`}
       >
         <div
           className={`flex flex-col justify-between gap-2 border-b px-5 py-4 sm:flex-row sm:items-center ${tableLine}`}
@@ -506,7 +529,7 @@ export default function LogsPage() {
           </span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] text-start text-sm">
+          <table className="w-full min-w-262.5 text-start text-sm">
             <thead
               className={
                 isDark
@@ -538,7 +561,7 @@ export default function LogsPage() {
               {data?.logs.map((log, index) => (
                 <tr
                   key={`${log.requestId ?? "log"}-${log.timestamp ?? index}-${index}`}
-                  className={`border-t ${tableLine} transition hover:bg-slate-500/[0.04]`}
+                  className={`border-t ${tableLine} transition hover:bg-slate-500/4`}
                 >
                   <td
                     className={`whitespace-nowrap px-4 py-3 text-xs ${muted}`}
@@ -552,20 +575,20 @@ export default function LogsPage() {
                       {log.level}
                     </span>
                   </td>
-                  <td className="max-w-[280px] px-4 py-3">
+                  <td className="max-w-70 px-4 py-3">
                     <div className="truncate font-medium" title={log.message}>
                       {log.message || t.noValue}
                     </div>
                     {log.requestId && (
                       <div
-                        className={`mt-1 max-w-[260px] truncate font-mono text-[10px] ${muted}`}
+                        className={`mt-1 max-w-65 truncate font-mono text-[10px] ${muted}`}
                         title={log.requestId}
                       >
                         {log.requestId}
                       </div>
                     )}
                   </td>
-                  <td className="max-w-[220px] px-4 py-3">
+                  <td className="max-w-55 px-4 py-3">
                     <div className="truncate font-medium">
                       {log.method ?? ""} {log.endpoint ?? t.noValue}
                     </div>
@@ -587,7 +610,7 @@ export default function LogsPage() {
                       : `${formatNumber(log.durationMs)} ms`}
                   </td>
                   <td
-                    className="max-w-[150px] truncate px-4 py-3 font-mono text-xs"
+                    className="max-w-37.5 truncate px-4 py-3 font-mono text-xs"
                     title={log.userId ?? ""}
                   >
                     {log.userId ?? t.noValue}
@@ -629,14 +652,20 @@ export default function LogsPage() {
           <div className="flex items-center gap-2">
             <button
               disabled={page <= 1 || loading}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              onClick={() => {
+                setLoading(true);
+                setPage((current) => Math.max(1, current - 1));
+              }}
               className={`h-9 rounded-lg border px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${tableLine} ${muted}`}
             >
               {t.previous}
             </button>
             <button
               disabled={page >= (data?.pagination.totalPages ?? 1) || loading}
-              onClick={() => setPage((current) => current + 1)}
+              onClick={() => {
+                setLoading(true);
+                setPage((current) => current + 1);
+              }}
               className={`h-9 rounded-lg border px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${tableLine} ${muted}`}
             >
               {t.next}
@@ -702,7 +731,7 @@ export default function LogsPage() {
                 <p className={`mb-1 text-xs font-semibold ${muted}`}>
                   {t.message}
                 </p>
-                <p className="break-words text-sm font-medium">
+                <p className="wrap-break-word text-sm font-medium">
                   {selectedLog.message || t.noValue}
                 </p>
               </div>

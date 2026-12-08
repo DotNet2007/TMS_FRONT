@@ -25,14 +25,25 @@ export function useTaskPermissions({
     const isSupervisor = normalizedRole === "supervisor";
     const isSuperSupervisor = isSuperSupervisorRole(normalizedRole);
 
+    // const creatorRole = String(
+    //   task?.createdBy?.role ??
+    //     task?.createdBy?.roleName ??
+    //     task?.createdBy?.code ??
+    //     "",
+    // )
+    //   .trim()
+    //   .toLowerCase();
+
     const creatorRole = String(
-      task?.createdBy?.role ??
-        task?.createdBy?.roleName ??
-        task?.createdBy?.code ??
-        "",
-    )
-      .trim()
-      .toLowerCase();
+    typeof task?.createdBy?.role === "object"
+        ? task?.createdBy?.role?.name ?? ""
+        : task?.createdBy?.role ??
+          task?.createdBy?.roleName ??
+          task?.createdBy?.code ??
+          ""
+)
+    .trim()
+    .toLowerCase();
 
     const createdBySuperSupervisor =
       isSuperSupervisorRole(creatorRole);
@@ -53,6 +64,11 @@ export function useTaskPermissions({
       !isSuperSupervisor &&
       (isEmployee || supervisorCanSubmit) &&
       ["DISPATCHED", "REWORK"].includes(status);
+
+    // const canSubmitForReview =
+    //   !isSuperSupervisor &&
+    //   (isEmployee || supervisorCanSubmit) &&
+    //   ["DISPATCHED", "IN_PROGRESS", "REWORK"].includes(status);
 
     return {
       isEmployee,

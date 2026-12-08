@@ -42,7 +42,17 @@ export interface TaskApiDetails {
   assigneeId?: string | number | null;
   createdById?: string | number | null;
   assignee?: TaskApiPerson | null;
-  createdBy?: TaskApiPerson | null;
+  // createdBy?: TaskApiPerson | null;
+  createdBy?: {
+    id: string;
+    fullName: string;
+    email?: string;
+    role?: string | {
+        name?: string;
+    };
+    roleName?: string;
+    code?: string;
+};
   team?: {
     name?: string | null;
   } | null;
@@ -52,3 +62,5 @@ export interface TaskDetailsResponse {
   task?: TaskApiDetails;
   events?: TaskActivityEvent[];
 }
+
+
